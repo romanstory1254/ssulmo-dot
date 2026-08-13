@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>쓸모닷 — 심심할 때 쓰는 웹툴 모음</title>
+<meta name="description" content="오늘의 운세, 카드뉴스 제작기, 이미지 리사이저까지. 설치 없이 브라우저에서 바로 쓰는 무료 웹툴 모음.">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0c10; --panel:#15171c; --panel2:#1b1e24;
+    --accent:#7CFF6B; --accent-dim:#3d7a35;
+    --text:#f2f2f2; --sub:#9aa0a6; --line:#262a31;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:'Pretendard',-apple-system,BlinkMacSystemFont,sans-serif;
+    background:var(--bg); color:var(--text); line-height:1.5;
+  }
+  header{ padding:60px 24px 40px; text-align:center; }
+  .logo{ font-size:15px; font-weight:800; color:var(--accent); letter-spacing:1px; margin-bottom:18px; }
+  h1{ font-size:34px; font-weight:800; margin:0 0 14px; letter-spacing:-1px; }
+  header p{ color:var(--sub); font-size:15px; max-width:440px; margin:0 auto; }
+
+  .grid{
+    max-width:920px; margin:0 auto; padding:0 24px 80px;
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:20px;
+  }
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:28px;
+    text-decoration:none; color:var(--text); display:flex; flex-direction:column; gap:10px;
+    transition: transform .15s, border-color .15s;
+  }
+  .card:hover{ transform:translateY(-3px); border-color:var(--accent-dim); }
+  .card .icon{ font-size:32px; }
+  .card h2{ font-size:19px; font-weight:800; margin:4px 0 0; }
+  .card p{ font-size:13px; color:var(--sub); margin:0; }
+  .card .tag{
+    font-size:11px; font-weight:700; color:var(--accent); background:rgba(124,255,107,0.12);
+    padding:4px 10px; border-radius:12px; width:fit-content; margin-top:4px;
+  }
+
+  footer{
+    border-top:1px solid var(--line); padding:32px 24px; text-align:center;
+    color:var(--sub); font-size:12px;
+  }
+  footer a{ color:var(--sub); text-decoration:underline; margin:0 8px; }
+  footer a:hover{ color:var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">● 쓸모닷</div>
+  <h1>매일 써도 안 질리는<br>무료 웹툴 모음</h1>
+  <p>설치도, 회원가입도 필요 없어요. 브라우저 열고 바로 씁니다.</p>
+</header>
+
+<div class="grid">
+  <a class="card" href="fortune.html">
+    <div class="icon">🔮</div>
+    <h2>오늘의 운세</h2>
+    <p>이름과 생년월일만 넣으면 오늘의 총운·애정운·금전운을 바로 확인. 결과는 이미지로 저장해서 공유할 수 있어요.</p>
+    <div class="tag">매일 업데이트</div>
+  </a>
+
+  <a class="card" href="card-maker.html">
+    <div class="icon">🎨</div>
+    <h2>카드뉴스·릴스 커버 제작기</h2>
+    <p>표지·본문·리스트·마무리 슬라이드를 조합해서 인스타 카드뉴스와 릴스 커버를 몇 분 안에 완성하세요.</p>
+    <div class="tag">디자인 지식 불필요</div>
+  </a>
+
+  <a class="card" href="resize.html">
+    <div class="icon">🖼️</div>
+    <h2>이미지 리사이저</h2>
+    <p>인스타 피드·릴스·정사각형 규격에 맞게 이미지를 자동으로 잘라내고 용량까지 압축해줍니다.</p>
+    <div class="tag">업로드 화질 저하 방지</div>
+  </a>
+
+  <a class="card" href="guides.html">
+    <div class="icon">📖</div>
+    <h2>가이드</h2>
+    <p>릴스 안전영역, 이미지 압축, 운세 문화까지 도구를 더 잘 쓰기 위한 실용 정보들.</p>
+    <div class="tag">읽을거리</div>
+  </a>
+</div>
+
+<footer>
+  © 2026 쓸모닷 · 모든 작업은 브라우저에서만 처리되며 서버에 이미지가 저장되지 않습니다
+  <br>
+  <a href="about.html">소개</a>·<a href="privacy.html">개인정보처리방침</a>·<a href="terms.html">이용약관</a>·<a href="contact.html">문의</a>
+</footer>
+
+</body>
+</html>

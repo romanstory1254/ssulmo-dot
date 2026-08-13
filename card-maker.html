@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>카드뉴스·릴스 커버 제작기 — 쓸모닷</title>
+<meta name="description" content="표지, 본문, 리스트, 마무리 슬라이드를 조합해 인스타 카드뉴스와 릴스 커버를 몇 분 안에 만드는 무료 웹툴.">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg:#0b0c10; --panel:#15171c; --panel2:#1b1e24;
+    --accent:#7CFF6B; --accent-dim:#3d7a35;
+    --text:#f2f2f2; --sub:#9aa0a6; --line:#262a31;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100vh;
+    font-family:'Pretendard',-apple-system,BlinkMacSystemFont,sans-serif;
+    background:var(--bg); color:var(--text);
+    display:flex; flex-wrap:wrap; gap:24px; padding:24px; justify-content:center; align-items:flex-start;
+  }
+  h2{font-size:15px; font-weight:800; margin:0 0 2px 0;}
+  h3{font-size:12px; font-weight:800; margin:14px 0 2px 0; color:var(--sub); text-transform:uppercase; letter-spacing:0.5px;}
+  .sub{font-size:12px; color:var(--sub); margin:0 0 12px 0;}
+
+  /* ---- Left: stage ---- */
+  .stage-col{ display:flex; flex-direction:column; align-items:center; gap:12px; }
+  .ratio-tabs{ display:flex; gap:6px; }
+  .ratio-tab{
+    background:var(--panel2); border:1px solid var(--line); color:var(--sub); font-size:12px;
+    padding:6px 12px; border-radius:20px; cursor:pointer; font-weight:600;
+  }
+  .ratio-tab.active{ background:rgba(124,255,107,0.15); border-color:var(--accent-dim); color:var(--accent); }
+
+  .canvas-wrap{ position:relative; border-radius:10px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,0.5); border:1px solid var(--line); }
+  #previewCanvas{ display:block; background:#1a1c22; }
+  .safe-overlay{
+    position:absolute; inset:0; pointer-events:none; display:none;
+  }
+  .safe-overlay.show{ display:block; }
+  .safe-zone{
+    position:absolute; border:1px dashed rgba(255,80,80,0.7); background:rgba(255,80,80,0.08);
+    display:flex; align-items:center; justify-content:center; font-size:10px; color:#ff9a9a; text-align:center; padding:4px;
+  }
+
+  .page-info{ font-size:12px; color:var(--sub); }
+
+  .strip{ display:flex; gap:8px; max-width:340px; overflow-x:auto; padding:4px; }
+  .thumb{
+    flex:0 0 auto; width:52px; height:65px; border-radius:6px; border:2px solid var(--line);
+    background:var(--panel2); cursor:pointer; display:flex; align-items:center; justify-content:center;
+    font-size:10px; color:var(--sub); position:relative; overflow:hidden;
+  }
+  .thumb.active{ border-color:var(--accent); color:var(--accent); }
+  .thumb img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0.5; }
+  .thumb .lbl{ position:relative; z-index:1; font-weight:700; }
+  .thumb-controls{ position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; padding:1px 2px; z-index:2; opacity:0; }
+  .thumb:hover .thumb-controls{ opacity:1; }
+  .thumb-controls span{ font-size:9px; color:#fff; background:rgba(0,0,0,0.6); border-radius:3px; padding:1px 3px; cursor:pointer; }
+  .thumb-controls span:hover{ background:rgba(124,255,107,0.5); }
+
+  .add-row{ display:flex; gap:6px; flex-wrap:wrap; justify-content:center; max-width:340px; }
+  .add-btn{
+    background:var(--panel2); border:1px solid var(--line); color:var(--text);
+    font-size:11px; padding:6px 10px; border-radius:20px; cursor:pointer;
+  }
+  .add-btn:hover{ border-color:var(--accent-dim); }
+
+  /* ---- Right: panels ---- */
+  .panel{
+    width:320px; background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:20px; display:flex; flex-direction:column; gap:12px;
+  }
+  .field{ display:flex; flex-direction:column; gap:6px; }
+  .field label{ font-size:12px; color:var(--sub); font-weight:600; }
+  input[type="text"], textarea, select{
+    background:#0e0f13; border:1px solid var(--line); color:var(--text); border-radius:8px;
+    padding:9px 10px; font-size:13px; font-family:inherit; resize:none; width:100%;
+  }
+  textarea{ min-height:52px; line-height:1.4; }
+  input[type="range"]{ width:100%; accent-color:var(--accent); }
+  .range-row{ display:flex; justify-content:space-between; font-size:11px; color:var(--sub); }
+  .upload-btn{
+    display:flex; align-items:center; justify-content:center; gap:8px; background:#0e0f13;
+    border:1px dashed var(--line); border-radius:8px; padding:11px; font-size:13px; color:var(--sub); cursor:pointer;
+  }
+  .upload-btn:hover{ border-color:var(--accent-dim); color:var(--text); }
+  input[type="file"]{ display:none; }
+  .btn-row{ display:flex; gap:8px; }
+  button.primary{
+    flex:1; background:var(--accent); color:#0b0c10; border:none; border-radius:8px; padding:12px;
+    font-size:13px; font-weight:800; cursor:pointer;
+  }
+  button.secondary{
+    flex:1; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px;
+    padding:11px; font-size:12px; font-weight:700; cursor:pointer;
+  }
+  button.primary:active, button.secondary:active{ transform:scale(0.97); }
+  .hint{ font-size:11px; color:var(--sub); line-height:1.5; border-top:1px solid var(--line); padding-top:12px; }
+  .toggle-row{ display:flex; align-items:center; justify-content:space-between; }
+  .toggle-row label{ font-size:12px; color:var(--text); font-weight:600; }
+  .align-row{ display:flex; gap:6px; }
+  .align-btn{ flex:1; background:var(--panel2); border:1px solid var(--line); color:var(--sub); padding:8px; border-radius:6px; font-size:12px; cursor:pointer; }
+  .align-btn.active{ background:rgba(124,255,107,0.15); border-color:var(--accent-dim); color:var(--accent); }
+  input[type="color"]{ width:100%; height:36px; border:1px solid var(--line); border-radius:8px; background:#0e0f13; cursor:pointer; padding:2px; }
+  .divider{ height:1px; background:var(--line); margin:2px 0; }
+  .count-badge{ font-size:11px; padding:3px 10px; border-radius:12px; font-weight:700; }
+  .count-badge.good{ background:rgba(124,255,107,0.15); color:var(--accent); }
+  .count-badge.warn{ background:rgba(255,180,80,0.15); color:#ffb450; }
+  .preset-row{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:4px; }
+  .preset-btn{
+    background:var(--panel2); border:1px solid var(--line); color:var(--sub); font-size:11px;
+    padding:5px 9px; border-radius:14px; cursor:pointer;
+  }
+  .preset-btn:hover{ border-color:var(--accent-dim); color:var(--text); }
+</style>
+</head>
+<body>
+
+<a href="index.html" style="position:fixed; top:16px; left:16px; font-size:12px; color:var(--sub); text-decoration:none; z-index:50; background:var(--panel2); border:1px solid var(--line); padding:6px 12px; border-radius:20px;">← 쓸모닷 홈</a>
+
+<div class="stage-col">
+  <div class="ratio-tabs">
+    <div class="ratio-tab" data-ratio="reels">릴스 9:16</div>
+    <div class="ratio-tab" data-ratio="feed">카드뉴스 4:5</div>
+    <div class="ratio-tab" data-ratio="square">정사각 1:1</div>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="previewCanvas"></canvas>
+    <div class="safe-overlay" id="safeOverlay"></div>
+  </div>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <div class="page-info" id="pageInfo">1 / 1</div>
+    <span class="count-badge" id="countBadge">7~10장 권장</span>
+  </div>
+  <div class="strip" id="strip"></div>
+  <div class="add-row">
+    <button class="add-btn" data-type="cover">+ 표지</button>
+    <button class="add-btn" data-type="content">+ 본문</button>
+    <button class="add-btn" data-type="list">+ 리스트</button>
+    <button class="add-btn" data-type="tip">+ 한줄팁</button>
+    <button class="add-btn" data-type="cta">+ 마무리</button>
+  </div>
+</div>
+
+<div class="panel" id="globalPanel">
+  <h2>전체 스타일</h2>
+  <p class="sub">모든 슬라이드에 공통 적용돼요</p>
+
+  <div class="field">
+    <label>강조 색상</label>
+    <input type="color" id="accentColor" value="#7CFF6B">
+  </div>
+
+  <div class="field">
+    <label>텍스트 크기</label>
+    <input type="range" id="fontScale" min="0" max="100" value="50">
+    <div class="range-row"><span>작게</span><span id="fontScaleVal">50</span><span>크게</span></div>
+  </div>
+
+  <div class="field">
+    <label>제목 정렬</label>
+    <div class="align-row">
+      <div class="align-btn active" data-align="left">왼쪽</div>
+      <div class="align-btn" data-align="center">가운데</div>
+    </div>
+  </div>
+
+  <div class="toggle-row">
+    <label>인스타 UI 안전영역 가이드</label>
+    <input type="checkbox" id="safeToggle">
+  </div>
+  <p class="sub" style="margin:0;">릴스 업로드 시 좋아요·댓글 아이콘, 캡션이 텍스트를 가리는지 미리 확인</p>
+
+  <div class="toggle-row">
+    <label>그리드·썸네일 안전영역</label>
+    <input type="checkbox" id="gridSafeToggle">
+  </div>
+  <p class="sub" style="margin:0;">프로필 그리드·피드에서는 릴스가 가운데 정사각형으로 잘려서 노출돼요. 얼굴·핵심 텍스트는 이 안에 넣으세요 (미리보기 전용)</p>
+</div>
+
+<div class="panel">
+  <div>
+    <h2>슬라이드 편집</h2>
+    <p class="sub" id="typeLabel">표지</p>
+  </div>
+
+  <div class="field">
+    <label>배경 이미지 (선택)</label>
+    <label class="upload-btn" for="fileInput">📷 이미지 업로드</label>
+    <input type="file" id="fileInput" accept="image/*">
+  </div>
+
+  <div id="imageAdjustHost"></div>
+
+  <div id="fieldsHost"></div>
+
+  <div class="field">
+    <label>어두운 오버레이 강도</label>
+    <input type="range" id="overlayRange" min="0" max="100" value="70">
+    <div class="range-row"><span>연하게</span><span>진하게</span></div>
+  </div>
+
+  <div class="btn-row">
+    <button class="secondary" id="duplicateSlide">⧉ 복제</button>
+    <button class="secondary" id="downloadOne">이 장만 저장</button>
+  </div>
+  <button class="primary" id="downloadAll">전체 ZIP 저장</button>
+
+  <div class="hint">
+    이미지가 인물 얼굴을 자르면 확대/이동 슬라이더로 위치를 조정하세요. 릴스 커버는 오른쪽·하단이 인스타 아이콘에 가려지니 안전영역 가이드를 꼭 켜보고 텍스트 배치하시는 걸 추천해요.
+  </div>
+</div>
+
+<footer style="width:100%; text-align:center; font-size:12px; color:var(--sub); padding:20px 0 0;">
+  <a href="about.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">소개</a>·<a href="privacy.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">개인정보처리방침</a>·<a href="terms.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">이용약관</a>·<a href="contact.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">문의</a>
+</footer>
+
+<script>
+const canvas = document.getElementById('previewCanvas');
+const ctx = canvas.getContext('2d');
+const safeOverlay = document.getElementById('safeOverlay');
+
+const RATIOS = {
+  reels:  { w:1080, h:1920, cssW:260 },
+  feed:   { w:1080, h:1350, cssW:300 },
+  square: { w:1080, h:1080, cssW:300 },
+};
+
+const global = { ratio:'reels', accent:'#7CFF6B', accentDim:'#3d7a35', fontScale:1, align:'left', safeGuide:false, gridSafeGuide:false };
+
+const HOOK_PRESETS = [
+  { label:'① 숫자형', text:'5가지만 알면\n결과물이 달라진다' },
+  { label:'② 질문형', text:'혹시 이거\n모르고 계셨나요?' },
+  { label:'③ Before-After', text:'전: 흐릿한 결과물\n후: 선명한 결과물' },
+  { label:'④ 예고형', text:'오늘 알려드릴 꿀팁\n총 3가지 ↓' },
+];
+const CTA_PRESETS = [
+  { label:'저장 유도', text:'이건 무조건\n저장해두세요' },
+  { label:'다음에 써먹기', text:'다음에 꼭 써먹어야\n하니까 저장!' },
+  { label:'팔로우 유도', text:'더 많은 프롬프트는\n팔로우하고 받아보세요' },
+];
+
+const defaultSlides = () => ([
+  { type:'cover', image:null, imgZoom:1, imgPanX:50, imgPanY:50, handle:'prompt.catalog', badge:'AI PROMPT', eyebrow:'프롬프트 하나로', headline:'겨울 감성샷을\n찰떡같이 뽑는 법', overlay:70 },
+  { type:'content', image:null, imgZoom:1, imgPanX:50, imgPanY:50, eyebrow:'STEP 1', title:'원본 사진 준비', body:'배경이 정리된 사진 한 장이면 충분해요. 인물이 잘 보이는 사진일수록 결과물 퀄리티가 좋아집니다.', overlay:60 },
+  { type:'list', image:null, imgZoom:1, imgPanX:50, imgPanY:50, title:'프롬프트 구성 3가지', items:'1. 스타일 지정 (예: 지브리풍, 픽셀아트)\n2. 분위기 키워드 (예: 따뜻한, 눈 오는)\n3. 디테일 보정 요청', overlay:60 },
+  { type:'tip', image:null, imgZoom:1, imgPanX:50, imgPanY:50, quote:'프롬프트에 계절 키워드 하나만\n추가해도 결과물이 확 달라져요', attribution:'', overlay:50 },
+  { type:'cta', image:null, imgZoom:1, imgPanX:50, imgPanY:50, handle:'prompt.catalog', summary:'오늘 배운 것: 계절 키워드 하나로 분위기 완성', message:'이건 무조건\n저장해두세요', overlay:70 },
+]);
+
+let slides = defaultSlides();
+let current = 0;
+let fontsReady = false;
+
+document.fonts.load('800 56px Pretendard').then(() => document.fonts.load('600 28px Pretendard')).then(() => {
+  fontsReady = true; applyRatio(); render();
+});
+
+const fileInput = document.getElementById('fileInput');
+const overlayRange = document.getElementById('overlayRange');
+const fieldsHost = document.getElementById('fieldsHost');
+const imageAdjustHost = document.getElementById('imageAdjustHost');
+const typeLabel = document.getElementById('typeLabel');
+const pageInfo = document.getElementById('pageInfo');
+const strip = document.getElementById('strip');
+const accentColor = document.getElementById('accentColor');
+const fontScaleSel = document.getElementById('fontScale');
+const safeToggle = document.getElementById('safeToggle');
+
+const typeNames = { cover:'표지', content:'본문', list:'리스트', tip:'한줄팁', cta:'마무리' };
+
+function hexToDim(hex){
+  // darken a hex color for border/dim variant
+  const n = parseInt(hex.slice(1),16);
+  let r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  r=Math.round(r*0.35); g=Math.round(g*0.35); b=Math.round(b*0.35);
+  return `rgb(${r},${g},${b})`;
+}
+function hexToRgba(hex, a){
+  const n = parseInt(hex.slice(1),16);
+  const r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+function applyRatio(){
+  const r = RATIOS[global.ratio];
+  canvas.width = r.w; canvas.height = r.h;
+  canvas.style.width = r.cssW + 'px';
+  canvas.style.height = (r.cssW * r.h / r.w) + 'px';
+  renderSafeOverlay();
+}
+
+function wrapText(context, text, x, y, maxWidth, lineHeight, align='left'){
+  const paragraphs = (text||'').split('\n');
+  let lines = [];
+  paragraphs.forEach(p => {
+    const words = p.split(' ');
+    let line = '';
+    words.forEach(word => {
+      const test = line ? line + ' ' + word : word;
+      if(context.measureText(test).width > maxWidth && line){
+        lines.push(line); line = word;
+      } else { line = test; }
+    });
+    lines.push(line);
+  });
+  const prevAlign = context.textAlign;
+  context.textAlign = align;
+  lines.forEach((ln, i) => context.fillText(ln, x, y + i*lineHeight));
+  context.textAlign = prevAlign;
+  return lines.length;
+}
+
+function roundRect(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x+r, y); c.arcTo(x+w, y, x+w, y+h, r); c.arcTo(x+w, y+h, x, y+h, r);
+  c.arcTo(x, y+h, x, y, r); c.arcTo(x, y, x+w, y, r); c.closePath();
+}
+
+function drawPageIndicator(c, idx, total, W, H){
+  c.font = '600 22px Pretendard, sans-serif';
+  c.fillStyle = 'rgba(255,255,255,0.6)';
+  c.textAlign = 'right';
+  c.fillText(`${idx+1} / ${total}`, W - 50, H - 40);
+  c.textAlign = 'left';
+}
+
+function drawImageCover(c, img, s, W, H){
+  const ir = img.width/img.height, cr = W/H;
+  let baseW, baseH;
+  if(ir > cr){ baseH = H; baseW = H*ir; } else { baseW = W; baseH = W/ir; }
+  const zoom = s.imgZoom || 1;
+  const dw = baseW*zoom, dh = baseH*zoom;
+  const overflowX = dw - W, overflowY = dh - H;
+  const fx = (s.imgPanX!=null ? s.imgPanX : 50)/100;
+  const fy = (s.imgPanY!=null ? s.imgPanY : 50)/100;
+  const dx = -fx*overflowX, dy = -fy*overflowY;
+  c.drawImage(img, dx, dy, dw, dh);
+}
+
+function drawSlide(c, s, idx, total, W, H, onDone){
+  c.fillStyle = '#1a1c22';
+  c.fillRect(0,0,W,H);
+
+  const finishBase = () => {
+    const strength = s.overlay/100;
+    const grad = c.createLinearGradient(0,H,0,0);
+    grad.addColorStop(0, `rgba(0,0,0,${strength})`);
+    grad.addColorStop(0.5, `rgba(0,0,0,${strength*0.35})`);
+    grad.addColorStop(0.8, 'rgba(0,0,0,0)');
+    c.fillStyle = grad;
+    c.fillRect(0,0,W,H);
+    drawByType(c, s, W, H);
+    drawPageIndicator(c, idx, total, W, H);
+    if(onDone) onDone();
+  };
+
+  if(s.image){
+    const img = new Image();
+    img.onload = () => { drawImageCover(c, img, s, W, H); finishBase(); };
+    img.onerror = finishBase;
+    img.src = s.image;
+  } else {
+    const g = c.createLinearGradient(0,0,0,H);
+    g.addColorStop(0, '#1e2128'); g.addColorStop(1, '#121317');
+    c.fillStyle = g; c.fillRect(0,0,W,H);
+    finishBase();
+  }
+}
+
+function drawByType(c, s, W, H){
+  const fs = global.fontScale;
+  const align = global.align;
+  const leftX = 58;
+  const centerX = W/2;
+  const textX = align==='center' ? centerX : leftX;
+  const textAlign = align==='center' ? 'center' : 'left';
+  const maxW = align==='center' ? W-160 : W-116;
+
+  c.textBaseline = 'alphabetic';
+
+  if(s.type === 'cover'){
+    c.fillStyle = global.accent;
+    c.beginPath(); c.arc(58,62,8,0,Math.PI*2); c.fill();
+    c.fillStyle = '#fff';
+    c.font = '800 34px Pretendard, sans-serif';
+    c.textAlign='left';
+    c.fillText(s.handle||'', 76, 72);
+    if(s.badge){
+      c.font = '600 24px Pretendard, sans-serif';
+      const bw = c.measureText(s.badge).width + 44;
+      c.fillStyle = hexToRgba(global.accent, 0.15);
+      roundRect(c, W-bw-58, 40, bw, 46, 23); c.fill();
+      c.strokeStyle = global.accentDim; c.lineWidth = 2;
+      roundRect(c, W-bw-58, 40, bw, 46, 23); c.stroke();
+      c.fillStyle = global.accent; c.textAlign='center';
+      c.fillText(s.badge, W-bw/2-58, 71); c.textAlign='left';
+    }
+    c.fillStyle = global.accent;
+    c.font = `600 ${28*fs}px Pretendard, sans-serif`;
+    c.textAlign = textAlign;
+    c.fillText(s.eyebrow||'', textX, H-260);
+    c.fillStyle = '#fff';
+    c.font = `800 ${56*fs}px Pretendard, sans-serif`;
+    wrapText(c, s.headline||'', textX, H-190, maxW, 66*fs, textAlign);
+    c.textAlign='left';
+  }
+  else if(s.type === 'content'){
+    c.fillStyle = global.accent;
+    c.font = `600 ${26*fs}px Pretendard, sans-serif`;
+    c.textAlign = textAlign;
+    c.fillText(s.eyebrow||'', textX, 130);
+    c.fillStyle = '#fff';
+    c.font = `800 ${48*fs}px Pretendard, sans-serif`;
+    const titleLines = wrapText(c, s.title||'', textX, 190, maxW, 58*fs, textAlign);
+    c.font = `500 ${30*fs}px Pretendard, sans-serif`;
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    wrapText(c, s.body||'', textX, 190 + titleLines*58*fs + 60, maxW, 44*fs, textAlign);
+    c.textAlign='left';
+  }
+  else if(s.type === 'list'){
+    c.fillStyle = '#fff';
+    c.font = `800 ${46*fs}px Pretendard, sans-serif`;
+    c.textAlign = textAlign;
+    wrapText(c, s.title||'', textX, 130, maxW, 54*fs, textAlign);
+    c.textAlign='left';
+    const items = (s.items||'').split('\n').filter(x=>x.trim());
+    let y = 260;
+    items.forEach((item, i) => {
+      c.fillStyle = hexToRgba(global.accent, 0.15);
+      c.beginPath(); c.arc(78, y-12, 26, 0, Math.PI*2); c.fill();
+      c.fillStyle = global.accent;
+      c.font = `800 ${26*fs}px Pretendard, sans-serif`;
+      c.textAlign='center'; c.fillText(String(i+1), 78, y-2); c.textAlign='left';
+      c.fillStyle = '#fff';
+      c.font = `600 ${32*fs}px Pretendard, sans-serif`;
+      const cleaned = item.replace(/^\d+\.\s*/, '');
+      const lines = wrapText(c, cleaned, 122, y, W-180, 40*fs, 'left');
+      y += Math.max(lines*40*fs, 40*fs) + 46;
+    });
+  }
+  else if(s.type === 'tip'){
+    c.fillStyle = hexToRgba(global.accent, 0.5);
+    c.font = '800 90px Georgia, serif';
+    c.textAlign='left';
+    c.fillText('"', 50, 340);
+    c.fillStyle = '#fff';
+    c.font = `800 ${46*fs}px Pretendard, sans-serif`;
+    const lines = (s.quote||'').split('\n').length;
+    const startY = H/2 - (lines*58*fs)/2;
+    wrapText(c, s.quote||'', leftX, startY, W-116, 58*fs, 'left');
+    if(s.attribution){
+      c.fillStyle = '#9aa0a6';
+      c.font = `500 ${26*fs}px Pretendard, sans-serif`;
+      c.fillText(s.attribution, leftX, startY + lines*58*fs + 50);
+    }
+  }
+  else if(s.type === 'cta'){
+    c.textAlign = 'center';
+    if(s.summary){
+      c.fillStyle = hexToRgba(global.accent, 0.9);
+      c.font = `600 ${24*fs}px Pretendard, sans-serif`;
+      const sumLines = wrapText(c, s.summary, W/2, H/2 - 150, W-160, 34*fs, 'center');
+    }
+    c.fillStyle = '#fff';
+    c.font = `800 ${50*fs}px Pretendard, sans-serif`;
+    const lines = (s.message||'').split('\n');
+    let y = H/2 - 20;
+    lines.forEach((ln,i) => c.fillText(ln, W/2, y + i*62*fs));
+    c.fillStyle = global.accent;
+    c.font = `700 ${32*fs}px Pretendard, sans-serif`;
+    c.fillText('@' + (s.handle||''), W/2, y + lines.length*62*fs + 60);
+    c.textAlign = 'left';
+  }
+}
+
+function render(){
+  if(!fontsReady) return;
+  const r = RATIOS[global.ratio];
+  drawSlide(ctx, slides[current], current, slides.length, r.w, r.h);
+  pageInfo.textContent = `${current+1} / ${slides.length}`;
+  updateCountBadge();
+  renderStrip();
+  renderFields();
+  renderImageAdjust();
+}
+
+function updateCountBadge(){
+  const badge = document.getElementById('countBadge');
+  const n = slides.length;
+  if(n >= 7 && n <= 10){
+    badge.textContent = `${n}장 · 저장률 좋은 구간`;
+    badge.className = 'count-badge good';
+  } else if(n < 7){
+    badge.textContent = `${n}장 · 7~10장 권장 (조금 더)`;
+    badge.className = 'count-badge warn';
+  } else {
+    badge.textContent = `${n}장 · 12장 넘으면 이탈↑`;
+    badge.className = 'count-badge warn';
+  }
+}
+
+function renderSafeOverlay(){
+  safeOverlay.innerHTML = '';
+  const anyGuide = (global.safeGuide || global.gridSafeGuide) && global.ratio==='reels';
+  safeOverlay.classList.toggle('show', anyGuide);
+  if(global.ratio !== 'reels') return;
+
+  if(global.safeGuide){
+    const zones = [
+      { top:'2%', left:'0', right:'0', height:'8%', text:'상단 시계/네트워크 표시줄' },
+      { top:'58%', right:'0', width:'16%', height:'34%', text:'좋아요·댓글·공유·리믹스 아이콘' },
+      { bottom:'0', left:'0', right:'16%', height:'16%', text:'캡션 · 계정명 · 음원 정보' },
+    ];
+    zones.forEach(z => {
+      const div = document.createElement('div');
+      div.className = 'safe-zone';
+      Object.keys(z).forEach(k => { if(k!=='text') div.style[k] = z[k]; });
+      div.textContent = z.text;
+      safeOverlay.appendChild(div);
+    });
+  }
+
+  if(global.gridSafeGuide){
+    // reels canvas is 1080x1920, grid/thumbnail crops to centered ~1080x1080 square
+    const topPct = ((1920-1080)/2 / 1920 * 100) + '%';
+    const div = document.createElement('div');
+    div.className = 'safe-zone';
+    div.style.top = topPct;
+    div.style.left = '0';
+    div.style.right = '0';
+    div.style.height = (1080/1920*100) + '%';
+    div.style.border = '1px dashed rgba(124,255,255,0.8)';
+    div.style.background = 'rgba(124,255,255,0.06)';
+    div.style.color = '#bff9ff';
+    div.textContent = '프로필 그리드·피드 썸네일에서 보이는 영역 (얼굴·핵심 텍스트는 이 안에)';
+    safeOverlay.appendChild(div);
+  }
+}
+
+function renderStrip(){
+  strip.innerHTML = '';
+  slides.forEach((s, i) => {
+    const t = document.createElement('div');
+    t.className = 'thumb' + (i===current ? ' active' : '');
+    if(s.image){ const img = document.createElement('img'); img.src = s.image; t.appendChild(img); }
+    const controls = document.createElement('div');
+    controls.className = 'thumb-controls';
+    const up = document.createElement('span'); up.textContent='◀'; up.onclick=(e)=>{e.stopPropagation(); moveSlide(i,-1);};
+    const del = document.createElement('span'); del.textContent='✕'; del.onclick=(e)=>{e.stopPropagation(); removeSlide(i);};
+    const down = document.createElement('span'); down.textContent='▶'; down.onclick=(e)=>{e.stopPropagation(); moveSlide(i,1);};
+    controls.appendChild(up); controls.appendChild(del); controls.appendChild(down);
+    t.appendChild(controls);
+    const lbl = document.createElement('div'); lbl.className='lbl'; lbl.textContent = typeNames[s.type];
+    t.appendChild(lbl);
+    t.onclick = () => { current = i; render(); };
+    strip.appendChild(t);
+  });
+}
+
+function moveSlide(i, dir){
+  const j = i+dir;
+  if(j<0 || j>=slides.length) return;
+  [slides[i], slides[j]] = [slides[j], slides[i]];
+  current = j;
+  render();
+}
+
+function removeSlide(i){
+  if(slides.length <= 1) return;
+  slides.splice(i,1);
+  if(current >= slides.length) current = slides.length-1;
+  render();
+}
+
+function fieldRow(labelText, inputEl){
+  const wrap = document.createElement('div');
+  wrap.className = 'field';
+  const label = document.createElement('label');
+  label.textContent = labelText;
+  wrap.appendChild(label); wrap.appendChild(inputEl);
+  return wrap;
+}
+
+function renderImageAdjust(){
+  imageAdjustHost.innerHTML = '';
+  const s = slides[current];
+  if(!s.image) return;
+  const mkRange = (key, label, min, max, step) => {
+    const el = document.createElement('input');
+    el.type='range'; el.min=min; el.max=max; el.step=step||1; el.value = s[key];
+    el.addEventListener('input', () => { s[key] = parseFloat(el.value); render(); });
+    imageAdjustHost.appendChild(fieldRow(label, el));
+  };
+  const h3 = document.createElement('h3'); h3.textContent = '이미지 위치 조정'; h3.style.margin='0';
+  imageAdjustHost.appendChild(h3);
+  mkRange('imgZoom','확대 (얼굴이 잘리면 조정)', 1, 2.5, 0.05);
+  mkRange('imgPanX','가로 위치', 0, 100, 1);
+  mkRange('imgPanY','세로 위치', 0, 100, 1);
+}
+
+function renderFields(){
+  const s = slides[current];
+  typeLabel.textContent = typeNames[s.type];
+  overlayRange.value = s.overlay;
+  fieldsHost.innerHTML = '';
+
+  const mk = (key, label, multiline=false) => {
+    const el = document.createElement(multiline ? 'textarea' : 'input');
+    if(!multiline) el.type = 'text';
+    el.value = s[key] || '';
+    el.addEventListener('input', () => { s[key] = el.value; render(); });
+    fieldsHost.appendChild(fieldRow(label, el));
+  };
+
+  const mkPresets = (presets, key) => {
+    const row = document.createElement('div');
+    row.className = 'preset-row';
+    presets.forEach(p => {
+      const b = document.createElement('div');
+      b.className = 'preset-btn';
+      b.textContent = p.label;
+      b.onclick = () => { s[key] = p.text; render(); };
+      row.appendChild(b);
+    });
+    fieldsHost.appendChild(row);
+  };
+
+  if(s.type === 'cover'){
+    mk('handle','계정 핸들'); mk('badge','상단 뱃지');
+    mk('eyebrow','작은 소제목');
+    const lbl = document.createElement('label');
+    lbl.textContent = '헤드라인 후킹 문구 템플릿 (클릭해서 넣기)';
+    lbl.style.cssText = 'font-size:12px;color:var(--sub);font-weight:600;';
+    fieldsHost.appendChild(lbl);
+    mkPresets(HOOK_PRESETS, 'headline');
+    mk('headline','메인 헤드라인 (Enter로 줄바꿈)', true);
+  } else if(s.type === 'content'){
+    mk('eyebrow','상단 라벨 (예: STEP 1)'); mk('title','제목');
+    mk('body','본문 내용', true);
+  } else if(s.type === 'list'){
+    mk('title','제목');
+    mk('items','리스트 항목 (한 줄에 하나씩)', true);
+  } else if(s.type === 'tip'){
+    mk('quote','한줄팁 문구 (Enter로 줄바꿈)', true);
+    mk('attribution','출처/부가설명 (선택)');
+  } else if(s.type === 'cta'){
+    mk('summary','핵심 요약 한 줄 (내용 복습용)');
+    const lbl = document.createElement('label');
+    lbl.textContent = '저장 유도 문구 템플릿 (클릭해서 넣기)';
+    lbl.style.cssText = 'font-size:12px;color:var(--sub);font-weight:600;';
+    fieldsHost.appendChild(lbl);
+    mkPresets(CTA_PRESETS, 'message');
+    mk('message','마무리 문구 (Enter로 줄바꿈)', true);
+    mk('handle','계정 핸들');
+  }
+}
+
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { slides[current].image = ev.target.result; slides[current].imgZoom=1; slides[current].imgPanX=50; slides[current].imgPanY=50; render(); };
+  reader.readAsDataURL(file);
+});
+
+overlayRange.addEventListener('input', () => { slides[current].overlay = parseInt(overlayRange.value); render(); });
+
+document.querySelectorAll('.ratio-tab').forEach((tab,i) => {
+  const keys = ['reels','feed','square'];
+  tab.classList.toggle('active', keys[i]===global.ratio);
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.ratio-tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    global.ratio = tab.dataset.ratio;
+    applyRatio(); render();
+  });
+});
+
+accentColor.addEventListener('input', () => { global.accent = accentColor.value; global.accentDim = hexToDim(accentColor.value); render(); });
+const fontScaleVal = document.getElementById('fontScaleVal');
+function updateFontScale(v){
+  global.fontScale = 0.6 + (v/100) * 0.8; // 0 -> 0.6x, 100 -> 1.4x, linear
+  fontScaleVal.textContent = v;
+}
+updateFontScale(50);
+fontScaleSel.addEventListener('input', () => { updateFontScale(parseFloat(fontScaleSel.value)); render(); });
+document.querySelectorAll('.align-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.align-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    global.align = btn.dataset.align; render();
+  });
+});
+safeToggle.addEventListener('change', () => { global.safeGuide = safeToggle.checked; renderSafeOverlay(); });
+const gridSafeToggle = document.getElementById('gridSafeToggle');
+gridSafeToggle.addEventListener('change', () => { global.gridSafeGuide = gridSafeToggle.checked; renderSafeOverlay(); });
+
+document.querySelectorAll('.add-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const type = btn.dataset.type;
+    const template = defaultSlides().find(t => t.type === type);
+    slides.splice(current+1, 0, JSON.parse(JSON.stringify(template)));
+    current += 1; render();
+  });
+});
+
+document.getElementById('duplicateSlide').addEventListener('click', () => {
+  const copy = JSON.parse(JSON.stringify(slides[current]));
+  slides.splice(current+1, 0, copy);
+  current += 1; render();
+});
+
+document.getElementById('downloadOne').addEventListener('click', () => {
+  canvas.toBlob(blob => {
+    const link = document.createElement('a');
+    link.download = `card_${current+1}.png`;
+    link.href = URL.createObjectURL(blob);
+    link.click();
+  });
+});
+
+document.getElementById('downloadAll').addEventListener('click', async () => {
+  const btn = document.getElementById('downloadAll');
+  btn.textContent = '생성 중...'; btn.disabled = true;
+  const r = RATIOS[global.ratio];
+  const zip = new JSZip();
+  for(let i=0; i<slides.length; i++){
+    const off = document.createElement('canvas');
+    off.width = r.w; off.height = r.h;
+    const offCtx = off.getContext('2d');
+    await new Promise(resolve => drawSlide(offCtx, slides[i], i, slides.length, r.w, r.h, resolve));
+    const blob = await new Promise(res => off.toBlob(res, 'image/png'));
+    zip.file(`card_${String(i+1).padStart(2,'0')}.png`, blob);
+  }
+  const content = await zip.generateAsync({type:'blob'});
+  const link = document.createElement('a');
+  link.download = 'card_news_set.zip';
+  link.href = URL.createObjectURL(content);
+  link.click();
+  btn.textContent = '전체 ZIP 저장'; btn.disabled = false;
+});
+</script>
+</body>
+</html>

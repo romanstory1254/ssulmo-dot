@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>이미지 리사이저 — 쓸모닷</title>
+<meta name="description" content="인스타 피드, 릴스, 정사각 규격에 맞게 이미지를 자동으로 리사이즈하고 압축하는 무료 웹툴.">
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0b0c10; --panel:#15171c; --panel2:#1b1e24;
+    --accent:#7CFF6B; --accent-dim:#3d7a35;
+    --text:#f2f2f2; --sub:#9aa0a6; --line:#262a31;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100vh; font-family:'Pretendard',-apple-system,BlinkMacSystemFont,sans-serif;
+    background:var(--bg); color:var(--text); display:flex; flex-wrap:wrap; gap:24px; padding:24px; justify-content:center; align-items:flex-start;
+  }
+  .back{ position:fixed; top:16px; left:16px; font-size:12px; color:var(--sub); text-decoration:none;
+    background:var(--panel2); border:1px solid var(--line); padding:6px 12px; border-radius:20px; z-index:50; }
+  .back:hover{ color:var(--text); }
+
+  .stage-col{ display:flex; flex-direction:column; align-items:center; gap:14px; margin-top:20px; }
+  h1{ font-size:20px; font-weight:800; margin:0; }
+  .sub{ color:var(--sub); font-size:13px; margin:0 0 6px; text-align:center; max-width:320px; }
+
+  .drop-zone{
+    width:320px; min-height:260px; border:2px dashed var(--line); border-radius:14px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+    color:var(--sub); font-size:13px; cursor:pointer; text-align:center; padding:20px;
+    background:var(--panel2);
+  }
+  .drop-zone.has-image{ border-style:solid; padding:0; overflow:hidden; }
+  .drop-zone img{ max-width:100%; max-height:400px; display:block; }
+  .drop-zone .icon{ font-size:34px; }
+  input[type="file"]{ display:none; }
+
+  .panel{
+    width:320px; background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:20px; display:flex; flex-direction:column; gap:14px; margin-top:20px;
+  }
+  h2{ font-size:15px; font-weight:800; margin:0 0 2px; }
+  .field label{ display:block; font-size:12px; color:var(--sub); font-weight:600; margin-bottom:6px; }
+  select, input[type="range"]{ width:100%; }
+  select{
+    background:#0e0f13; border:1px solid var(--line); color:var(--text); border-radius:8px;
+    padding:10px 12px; font-size:13px; font-family:inherit;
+  }
+  input[type="range"]{ accent-color:var(--accent); }
+  .range-row{ display:flex; justify-content:space-between; font-size:11px; color:var(--sub); }
+  .stat-row{ display:flex; justify-content:space-between; font-size:13px; padding:10px 0; border-top:1px solid var(--line); }
+  .stat-row .label{ color:var(--sub); }
+  .stat-row .value{ font-weight:700; }
+  .stat-row .value.good{ color:var(--accent); }
+  button.primary{
+    background:var(--accent); color:#0b0c10; border:none; border-radius:8px; padding:13px;
+    font-size:14px; font-weight:800; cursor:pointer;
+  }
+  button.primary:disabled{ opacity:0.4; cursor:not-allowed; }
+  button.primary:active{ transform:scale(0.98); }
+  .hint{ font-size:11px; color:var(--sub); line-height:1.6; border-top:1px solid var(--line); padding-top:12px; }
+</style>
+</head>
+<body>
+
+<a class="back" href="index.html">← 쓸모닷 홈</a>
+
+<div class="stage-col">
+  <h1>🖼️ 이미지 리사이저</h1>
+  <p class="sub">인스타 규격에 맞게 자동으로 잘라주고 용량도 줄여줘요. 파일은 서버로 전송되지 않고 브라우저에서만 처리됩니다.</p>
+  <div class="drop-zone" id="dropZone">
+    <div class="icon">📤</div>
+    <div>이미지를 드래그하거나<br>클릭해서 업로드하세요</div>
+  </div>
+  <input type="file" id="fileInput" accept="image/*">
+</div>
+
+<div class="panel">
+  <h2>출력 설정</h2>
+
+  <div class="field">
+    <label>규격 선택</label>
+    <select id="presetSelect">
+      <option value="feed">인스타 피드 (1080×1350, 4:5)</option>
+      <option value="reels">릴스 커버 (1080×1920, 9:16)</option>
+      <option value="square">정사각 (1080×1080, 1:1)</option>
+      <option value="original">원본 비율 유지 (최대 1080px)</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label>압축 품질</label>
+    <input type="range" id="qualityRange" min="30" max="100" value="85">
+    <div class="range-row"><span>용량 작게</span><span id="qualityVal">85%</span><span>화질 좋게</span></div>
+  </div>
+
+  <div class="stat-row"><span class="label">원본 용량</span><span class="value" id="origSize">-</span></div>
+  <div class="stat-row"><span class="label">변환 후 용량</span><span class="value good" id="newSize">-</span></div>
+  <div class="stat-row"><span class="label">출력 크기</span><span class="value" id="outDim">-</span></div>
+
+  <button class="primary" id="downloadBtn" disabled>다운로드</button>
+
+  <div class="hint">
+    인스타그램은 업로드 시 자동으로 압축을 한 번 더 하기 때문에, 처음부터 너무 고화질(품질 100%)로 올리면 오히려 용량만 커지고 체감 화질 차이는 크지 않아요. 80~90% 구간이 화질/용량 균형이 가장 좋습니다.
+  </div>
+</div>
+
+<footer style="width:100%; text-align:center; font-size:12px; color:var(--sub); padding:20px 0 0;">
+  <a href="about.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">소개</a>·<a href="privacy.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">개인정보처리방침</a>·<a href="terms.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">이용약관</a>·<a href="contact.html" style="color:var(--sub); text-decoration:underline; margin:0 6px;">문의</a>
+</footer>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const presetSelect = document.getElementById('presetSelect');
+const qualityRange = document.getElementById('qualityRange');
+const qualityVal = document.getElementById('qualityVal');
+const origSize = document.getElementById('origSize');
+const newSize = document.getElementById('newSize');
+const outDim = document.getElementById('outDim');
+const downloadBtn = document.getElementById('downloadBtn');
+
+const PRESETS = {
+  feed:   {w:1080, h:1350},
+  reels:  {w:1080, h:1920},
+  square: {w:1080, h:1080},
+};
+
+let originalImg = null;
+let originalBytes = 0;
+let outputBlob = null;
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.style.borderColor = 'var(--accent-dim)'; });
+dropZone.addEventListener('dragleave', () => { dropZone.style.borderColor = 'var(--line)'; });
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.style.borderColor = 'var(--line)';
+  if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if(e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file){
+  originalBytes = file.size;
+  origSize.textContent = formatBytes(file.size);
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      originalImg = img;
+      dropZone.classList.add('has-image');
+      dropZone.innerHTML = '';
+      const preview = document.createElement('img');
+      preview.src = ev.target.result;
+      dropZone.appendChild(preview);
+      downloadBtn.disabled = false;
+      process();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function formatBytes(bytes){
+  if(bytes < 1024) return bytes + ' B';
+  if(bytes < 1024*1024) return (bytes/1024).toFixed(0) + ' KB';
+  return (bytes/1024/1024).toFixed(2) + ' MB';
+}
+
+function process(){
+  if(!originalImg) return;
+  const preset = presetSelect.value;
+  const quality = parseInt(qualityRange.value)/100;
+  qualityVal.textContent = qualityRange.value + '%';
+
+  const canvas = document.createElement('canvas');
+  let W, H;
+
+  if(preset === 'original'){
+    const maxW = 1080;
+    if(originalImg.width > maxW){
+      W = maxW; H = Math.round(originalImg.height * (maxW/originalImg.width));
+    } else {
+      W = originalImg.width; H = originalImg.height;
+    }
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(originalImg, 0, 0, W, H);
+  } else {
+    const p = PRESETS[preset];
+    W = p.w; H = p.h;
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const ir = originalImg.width/originalImg.height, cr = W/H;
+    let dw,dh,dx,dy;
+    if(ir > cr){ dh=H; dw=H*ir; dx=(W-dw)/2; dy=0; } else { dw=W; dh=W/ir; dx=0; dy=(H-dh)/2; }
+    ctx.drawImage(originalImg, dx, dy, dw, dh);
+  }
+
+  outDim.textContent = `${W} × ${H}px`;
+
+  canvas.toBlob(blob => {
+    outputBlob = blob;
+    newSize.textContent = formatBytes(blob.size);
+  }, 'image/jpeg', quality);
+}
+
+presetSelect.addEventListener('change', process);
+qualityRange.addEventListener('input', process);
+
+downloadBtn.addEventListener('click', () => {
+  if(!outputBlob) return;
+  const link = document.createElement('a');
+  link.download = 'resized_image.jpg';
+  link.href = URL.createObjectURL(outputBlob);
+  link.click();
+});
+</script>
+</body>
+</html>
